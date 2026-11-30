@@ -40,6 +40,9 @@ body.pagemode.pclear:hover{box-shadow:inset 0 0 0 1px rgba(127,127,127,.45)}
 body.pagemode #t,body.pagemode #info{display:none}
 body.pagemode #pg{display:block;position:fixed;inset:0}
 body.gone #pg{opacity:0;transition:opacity .4s 1s}
+#who{position:fixed;top:4px;left:8px;font:800 12px/1.2 system-ui,"Segoe UI",sans-serif;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:#7FD1FF;color:#101318;z-index:3}
+#who.think{background:#B9A6FF;font-style:italic}
+body.pagemode #who,body.focusmode #who{display:none}
 /* Focus (pagecap.js): one big sentence on a see-through backing; drag it anywhere */
 #fo{display:none}
 body.focusmode{background:transparent!important}
@@ -52,6 +55,7 @@ body.gone #fo{opacity:0;transition:opacity .4s 1s}
 <body class="clear" data-tauri-drag-region>
 <div id="t" data-tauri-drag-region><div class="hint" data-tauri-drag-region>Open a book in Pagekeeper.</div></div>
 <div id="info" data-tauri-drag-region hidden></div>
+<div id="who" data-tauri-drag-region hidden></div>
 <div id="pg"></div>
 <div id="fo" data-tauri-drag-region></div>
 <script src="pagecap.js"></script>
@@ -97,6 +101,7 @@ body.gone #fo{opacity:0;transition:opacity .4s 1s}
     } else html = `<div data-tauri-drag-region>${esc(p.text)}</div>`;
     box.innerHTML = html;
     const info = document.getElementById("info"); info.textContent = p.info || ""; info.hidden = !p.info;
+    const who = document.getElementById("who"); who.hidden = !p.who; who.className = p.who && p.who.think ? "think" : ""; who.textContent = p.who ? p.who.label + (p.who.think ? " · thinking" : "") : "";
     document.body.classList.toggle("gone", !!p.hidden);
     document.body.classList.toggle("locked", !!p.locked);
     // Locked or hidden: clicks go straight through this window to whatever is under it.
@@ -126,6 +131,7 @@ body.gone #fo{opacity:0;transition:opacity .4s 1s}
     ["smaller", "Smaller text"],
     last.mode !== "line" ? null : ["style", last.style === "clear" ? "Show a background" : "Just the text (see-through)"],
     null,
+    ["who", "Show who's talking", !!last.who || !!last.whoOn],
     ["lock", "Lock in place (clicks go through)", !!last.locked],
     ["autohide", "Hide when paused", !!last.autohide],
     ["info", "Show chapter and time left", !!last.showInfo],

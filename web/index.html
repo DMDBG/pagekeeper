@@ -219,6 +219,12 @@ input.scrub:active::-webkit-slider-thumb{transform:scale(1.2)}
 #floatcap.page.pclear{background:transparent;box-shadow:none}
 #floatcap.page.pclear:hover{outline:1px dashed color-mix(in srgb,currentColor 40%,transparent)}
 #floatcap.focus{background:transparent;box-shadow:none;padding:0;border:0}
+#floatcap .fc-who{flex:none;align-self:flex-start;margin:6px 0 0 12px;font:800 11.5px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:#7FD1FF;color:#101318}
+#floatcap .fc-who.think{background:#B9A6FF;font-style:italic}
+.whochip{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:30;font:800 12px/1.2 var(--ui,system-ui);letter-spacing:.07em;padding:4px 12px;border-radius:999px;background:#7FD1FF;color:#101318;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
+.whochip.think{background:#B9A6FF}
+.whochip span{font-weight:500;letter-spacing:0;opacity:.75;margin-left:4px}
+.whochip[hidden]{display:none}
 #floatcap.focus .fc-grip{z-index:2}
 #floatcap.focus:hover{outline:1px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:14px}
 .capplate{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px}

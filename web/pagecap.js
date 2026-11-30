@@ -170,7 +170,7 @@
         last = p.pg || {};
         root.classList.toggle("gray", p.gray !== false);
         root.classList.toggle("clear", p.pclear === true);
-        root.querySelector(".pp-title").textContent = [last.page ? `Page ${last.page}${last.pages ? " of " + last.pages : ""}` : "", p.info || ""].filter(Boolean).join(" · ");
+        root.querySelector(".pp-title").textContent = [p.who ? (p.who.think ? "(" + p.who.label + " thinking)" : p.who.label) : "", last.page ? `Page ${last.page}${last.pages ? " of " + last.pages : ""}` : "", p.info || ""].filter(Boolean).join(" · ");
         const pb = bar.querySelector('[data-c="play"]'); const pk = p.playing ? "pause" : "play"; if (pb.dataset.k !== pk) { pb.dataset.k = pk; pb.innerHTML = ICONS[pk]; pb.title = p.playing ? "Pause" : "Play"; } pb.hidden = !(p.audio || p.canRead);
         bar.querySelector('[data-c="back"]').hidden = bar.querySelector('[data-c="fwd"]').hidden = !(p.audio || p.speaking);
         if (!p.pg) { key = null; sents = []; text.innerHTML = `<p class="hint">${esc(p.hint || "Open an EPUB or text book in Pagekeeper to see its page here.")}</p>`; prog.style.width = "0"; return; }
@@ -188,6 +188,10 @@
   const FCSS = `
 .pf{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:.45em;padding:12px 18px 28px;box-sizing:border-box;overflow:hidden;color:var(--fg);border-radius:14px;
   background:color-mix(in srgb,var(--bg) calc(var(--plate,.7) * 100%),transparent);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+.pf-who{flex:none;align-self:flex-start;font:800 calc(var(--fsize,30px) * .5)/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.06em;padding:.18em .55em;border-radius:.45em;background:#7FD1FF;color:#101318}
+.pf-who.think{background:#B9A6FF;font-style:italic}
+.pf-who small{font-weight:500;font-style:normal;letter-spacing:0;opacity:.75;margin-left:.4em;text-transform:none}
+.pf-who[hidden]{display:none}
 .pf-prev,.pf-next{font-size:calc(var(--fsize,30px) * .55);line-height:1.35;max-width:44ch;flex:none;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pf-prev{opacity:.5;transition:opacity .8s;cursor:pointer}
 .pf-prev:hover{opacity:.8}
@@ -214,7 +218,7 @@
     const dr = opts.drag ? " data-tauri-drag-region" : "";
     const root = document.createElement("div"); root.className = "pf";
     if (opts.drag) root.setAttribute("data-tauri-drag-region", "");
-    root.innerHTML = `<div class="pf-prev"${opts.drag ? "" : ""}></div><div class="pf-cur"${dr}></div><div class="pf-next"${dr}></div><div class="pf-foot"${dr}><button class="pf-lost" title="Go back a couple of sentences">↺ Lost my place</button><span class="pf-paused"${dr}></span><span class="pf-info"${dr}></span><span class="pf-prog"${dr}><i${dr}></i></span></div>`;
+    root.innerHTML = `<div class="pf-who"${dr} hidden></div><div class="pf-prev"${opts.drag ? "" : ""}></div><div class="pf-cur"${dr}></div><div class="pf-next"${dr}></div><div class="pf-foot"${dr}><button class="pf-lost" title="Go back a couple of sentences">↺ Lost my place</button><span class="pf-paused"${dr}></span><span class="pf-info"${dr}></span><span class="pf-prog"${dr}><i${dr}></i></span></div>`;
     host.append(root);
     const prev = root.querySelector(".pf-prev"), cur = root.querySelector(".pf-cur"), next = root.querySelector(".pf-next");
     let key = null, oldTimer = 0, fo = null;
@@ -234,6 +238,9 @@
         const foot = root.querySelector(".pf-foot");
         root.querySelector(".pf-paused").textContent = (p.audio || p.speaking || p.canRead) && !p.playing ? "Paused" : p.slow ? "Slower" : "";
         root.style.fontFamily = p.font || "";
+        const wh = root.querySelector(".pf-who");
+        wh.hidden = !p.who; wh.classList.toggle("think", !!(p.who && p.who.think));
+        wh.innerHTML = p.who ? esc(p.who.label) + (p.who.think ? "<small>thinking</small>" : "") : "";
         root.classList.toggle("locked", !!p.locked);
         root.querySelector(".pf-info").textContent = p.showInfo === false ? "" : (p.info || "");
         if (!fo) { key = null; prev.textContent = next.textContent = ""; cur.innerHTML = `<span class="hint">${esc(p.hint || "Open a book in Pagekeeper.")}</span>`; foot.querySelector("i").style.width = "0"; return; }

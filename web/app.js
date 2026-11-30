@@ -9,7 +9,8 @@ const MAX_FILE = 50 * 1024 * 1024;          // Supabase free plan's per-file lim
 const CHARS_PER_PAGE = 1500;                // fixed page length: same page numbers on every device
 const CFG = window.PK_CONFIG || {};
 const BUILD = window.PK_BUILD || { version: "dev", sha: "", date: "" };
-const WHATS_NEW = { id: "focus-2", items: [
+const WHATS_NEW = { id: "who-1", items: [
+  "<b>Who's talking:</b> turn it on under <b>Aa → Who's talking</b>. While a book is read to you, the name of whoever is speaking shows up, like <b>PAUL</b>, or <b><i>PAUL</i> · thinking</b> for a thought, in the pop-outs, the floating window and at the top of the page. Pick first names or full names.",
   "<b>More for reading over games:</b> in Focus, tap <b>↺ Lost my place</b> to go back a couple of sentences, or <b>Slow down</b> to hear this sentence and the next a little slower. Pick a font made for quick reading (Extra clear, Rounded, Book). On the PC, clicks now go straight through Focus to your game, and new keys work in any app: Ctrl+Alt+H show or hide, Ctrl+Alt+B lost my place, Ctrl+Alt+S slow down, Ctrl+Alt+L lock or unlock.",
   "<b>Focus pop-out, for reading over a game:</b> under <b>Aa → Pop-out shows</b>, pick <b>Focus</b>. One big sentence with a bright marker on the word being read, so your eyes find it the moment you look back. The last sentence stays above for a few seconds (tap it to hear it again), the next one waits below, and you set how strong the see-through backing is. Works in the PC pop-out, in Pagekeeper, and in the iPhone floating window.",
   "<b>New audiobook player on iPhone:</b> the book is now played by the app itself, like a video app. It keeps going during calls, in the background and on the lock screen.",
@@ -1433,6 +1434,9 @@ function renderSheet(){
         ${capMode() === "page" ? `<div class="seg" style="margin-top:8px">${Object.entries(CAP_SIZES).map(([k, [, , l]]) => `<button data-capsize="${k}" aria-pressed="${(prefs.get("capPSz") || "tablet") === k}">${l}</button>`).join("")}</div>
         <div class="seg" style="margin-top:8px"><button data-capx="gray" aria-pressed="${prefs.get("capGray") !== false}">Gray until it's read</button><button data-capx="pclear" aria-pressed="${prefs.get("capPClear") === true}">No background</button></div>` : ""}
         <span class="note">The whole page: words are gray until they're read, then come into color. ${TAURI ? "Double-click" : "Double-tap"} a word to move the audiobook or read-aloud to it. Drag it by its top bar${TAURI ? ", and drag its edges to resize" : ""}. For audiobooks, turn on Follow in the player.</span></div>
+      <div class="field"><label>Who's talking</label>
+        <div class="seg"><button data-capx="who" aria-pressed="${whoOn()}">${whoOn() ? "On" : "Off"}</button>${whoOn() ? `<button data-who="first" aria-pressed="${prefs.get("whoName") !== "full"}">First name</button><button data-who="full" aria-pressed="${prefs.get("whoName") === "full"}">Full name</button>` : ""}</div>
+        <span class="note">While a book is read to you, shows the name of whoever is talking, like PAUL, or <i>PAUL</i> · thinking when it's a thought. It's in the pop-outs, the floating window, and at the top of the page. Worked out from the book's text (the names, the quotes and words like "said" or "thought"), so now and then it can guess wrong.</span></div>
       <div class="field"><label>Pop-out style</label>
         <div class="seg">
           <button data-capstyle="clear" aria-pressed="${clear}">Just text</button>
@@ -1460,6 +1464,7 @@ function renderSheet(){
         </div>
         <span class="note">Locked, ${TAURI ? "clicks" : "taps"} go straight through the pop-out to whatever is under it. Hide when paused shows it only while the audiobook or read-aloud is playing. You can also ${TAURI ? "right-click" : "press and hold"} the pop-out for these.</span></div>`);
     el.querySelectorAll("[data-capx]").forEach(b => b.onclick = () => { capCmd(b.dataset.capx); renderSheet(); });
+    el.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { prefs.set("whoName", b.dataset.who); capSend(); renderSheet(); });
     el.querySelectorAll("[data-capmode]").forEach(b => b.onclick = () => { if (!prefs.get("capOn") && !(PIP && PIP.on)) setCaption(true); setCapMode(b.dataset.capmode); });
     const cpl = $("#capPlate"); if (cpl) cpl.oninput = () => { prefs.set("capPlate", +cpl.value / 100); cpl.nextElementSibling.textContent = cpl.value + "%"; capSend(); };
     el.querySelectorAll("[data-capsize]").forEach(b => b.onclick = () => { if (!prefs.get("capOn")) setCaption(true); capCmd("size-" + b.dataset.capsize); });
@@ -3215,7 +3220,7 @@ function capPayload(){
     : focus ? { size: prefs.get("capFSize") || 30, mode: "focus", fo: capFocus(), plate: capPlate(), bold: prefs.get("capBold") !== false, gray: prefs.get("capGray") !== false,
         hlWord: prefs.get("capHlWord") !== false, catchup: prefs.get("capCatch") !== false, shownext: prefs.get("capNext") !== false, canRead: S.view === "reader" && !!S.cur,
         font: CAP_FONTS[capFont()][1], slow: !!(SLOW && SLOW.on) }
-    : { mode: "line" }), text, hint, info: capInfo(), locked: capLocked(), autohide: !!prefs.get("capHide"), hidden: !!prefs.get("capHide") && !playing, showInfo: prefs.get("capInfo") !== false, word: capNow.speaking && (prefs.get("hl") === "word") ? capNow.word : null, speaking: capNow.speaking, playing, audio: !!auBook };
+    : { mode: "line" }), text, hint, info: capInfo(), who: whoNow(), whoOn: whoOn(), locked: capLocked(), autohide: !!prefs.get("capHide"), hidden: !!prefs.get("capHide") && !playing, showInfo: prefs.get("capInfo") !== false, word: capNow.speaking && (prefs.get("hl") === "word") ? capNow.word : null, speaking: capNow.speaking, playing, audio: !!auBook };
 }
 /* The whole page in the pop-out: its sentences, and how far into the page the audio or read-aloud is
    (-1: not known, so it's all in color). */
@@ -3348,6 +3353,7 @@ function capInfo(){
   return bits.join(" · ");
 }
 function capSend(){
+  try { whoChip(); } catch {}
   if (PIP.on) { pipDraw(); pipSync(); }
   if (!prefs.get("capOn")) return;
   const p = capPayload();
@@ -3506,7 +3512,8 @@ function pipDraw(){
   const moving = PIP.y !== ty;
   // Nothing changed: don't redraw. Drawing less leaves the phone more room to keep the audio flowing.
   const info = [capInfo(), pg ? "Page " + pg.page + " of " + pg.pages : ""].filter(Boolean).join(" · ");
-  const sig = key + "|" + pos + "|" + Math.round(PIP.y) + "|" + info + "|" + pipPlaying() + "|" + (prefs.get("capGray") !== false);
+  const pw = whoNow();
+  const sig = key + "|" + pos + "|" + Math.round(PIP.y) + "|" + info + "|" + pipPlaying() + "|" + (prefs.get("capGray") !== false) + (pw ? pw.label + pw.think : "");
   // (still send a fresh picture every second, so iOS never thinks the floating video has stalled)
   if (sig === PIP.sig && now - (PIP.drawn || 0) < 1000) return moving;
   PIP.drawn = now;
@@ -3531,6 +3538,7 @@ function pipDraw(){
   const fade = (y0, y1, from) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, from ? bg : pipAlpha(bg, 0)); g.addColorStop(1, from ? pipAlpha(bg, 0) : bg); ctx.fillStyle = g; ctx.fillRect(0, y0, W, y1 - y0); };
   fade(0, top + 10, true); fade(H - foot - 30, H - foot, false);
   ctx.fillStyle = bg; ctx.fillRect(0, H - foot, W, foot);
+  if (pw) { ctx.fillStyle = bg; ctx.globalAlpha = .9; ctx.fillRect(0, 0, W, 64); ctx.globalAlpha = 1; pipWho(ctx, pw, pad, 12, fg, bg); }
   ctx.font = "500 24px -apple-system, system-ui, 'Segoe UI', sans-serif"; ctx.fillStyle = fg; ctx.globalAlpha = 0.6; ctx.textBaseline = "middle";
   let it = info; while (it.length > 4 && ctx.measureText(it).width > W - pad * 2 - 40) it = it.slice(0, -2);
   ctx.fillText(it === info ? it : it.trimEnd() + "…", pad, H - foot / 2);
@@ -3541,6 +3549,17 @@ function pipDraw(){
 }
 /* Focus in the floating window: the sentence being read, big, with the word being read marked;
    the last sentence small above, the next one small below, and a thin progress line. */
+// the speaker's name as a small tag in the floating window
+function pipWho(ctx, who, x, y, fg, bg){
+  ctx.save(); ctx.textBaseline = "top";
+  ctx.font = (who.think ? "italic 800 " : "800 ") + "26px " + CAP_FONTS[capFont()][1];
+  const label = who.label, w = ctx.measureText(label).width;
+  ctx.globalAlpha = .9; ctx.fillStyle = who.think ? "#B9A6FF" : "#7FD1FF";
+  const r = 8; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w + 24, y, x + w + 24, y + 36, r); ctx.arcTo(x + w + 24, y + 36, x, y + 36, r); ctx.arcTo(x, y + 36, x, y, r); ctx.arcTo(x, y, x + w + 24, y, r); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = "#101318"; ctx.fillText(label, x + 12, y + 5);
+  if (who.think) { ctx.font = "500 20px " + CAP_FONTS[capFont()][1]; ctx.fillStyle = fg; ctx.globalAlpha = .6; ctx.fillText("thinking", x + w + 36, y + 9); }
+  ctx.restore();
+}
 function pipWrap(ctx, text, maxW){
   const out = []; let line = "", ls = 0, o = 0;
   for (const w of text.match(/\S+\s*/g) || []) {
@@ -3554,7 +3573,8 @@ function pipDrawFocus(ctx, W, H, fg, bg){
   const fo = capFocus(), playing = pipPlaying(), now = performance.now();
   const F = Math.round(Math.max(36, Math.min(70, (prefs.get("capFSize") || 30) * 1.7))), Fs = Math.round(F * 0.56), pad = 32;
   const bold = prefs.get("capBold") !== false, hl = prefs.get("capHlWord") !== false, gray = prefs.get("capGray") !== false;
-  const sig = "F|" + (fo ? fo.key + "|" + fo.at + "|" + (fo.w || "") : "-") + "|" + playing + "|" + SLOW.on + capFont() + "|" + F + bold + hl + gray + fg + bg + (prefs.get("capCatch") !== false) + (prefs.get("capNext") !== false);
+  const wn = whoNow();
+  const sig = "F|" + (wn ? wn.label + wn.think : "") + (fo ? fo.key + "|" + fo.at + "|" + (fo.w || "") : "-") + "|" + playing + "|" + SLOW.on + capFont() + "|" + F + bold + hl + gray + fg + bg + (prefs.get("capCatch") !== false) + (prefs.get("capNext") !== false);
   if (fo && fo.key !== PIP.fkey) { PIP.fkey = fo.key; PIP.fat = now; }
   const catchup = prefs.get("capCatch") !== false && fo && fo.prev && now - (PIP.fat || 0) < 7000;
   const sig2 = sig + "|" + !!catchup;
@@ -3575,11 +3595,13 @@ function pipDrawFocus(ctx, W, H, fg, bg){
   if (lines.length > maxLines && fo.w) { let k = lines.findIndex((l, i) => i === lines.length - 1 || lines[i + 1].s > fo.w[0]); k = Math.max(0, Math.min(lines.length - maxLines, k - 1)); lines = lines.slice(k, k + maxLines); }
   else if (lines.length > maxLines) lines = lines.slice(0, maxLines);
   ctx.font = font(500, Fs);
-  const prevL = catchup ? pipWrap(ctx, fo.prev, maxW).slice(-2) : [];
+  const who = whoNow();
+  const prevL = catchup ? pipWrap(ctx, fo.prev, maxW).slice(who ? -1 : -2) : [];
   const nextL = prefs.get("capNext") !== false && fo.next ? pipWrap(ctx, fo.next, maxW).slice(0, 1) : [];
   const blockH = prevL.length * Ls + (prevL.length ? 14 : 0) + lines.length * L + (nextL.length ? 14 + nextL.length * Ls : 0);
   let y = Math.max(16, Math.round((H - 30 - blockH) / 2));
   ctx.fillStyle = fg;
+  if (who) { y = Math.max(y, 58); pipWho(ctx, who, pad, 16, fg, bg); }
   ctx.globalAlpha = .45; for (const l of prevL) { ctx.fillText(l.str.trimEnd(), pad, y); y += Ls; } if (prevL.length) y += 14;
   ctx.font = font(bold ? 700 : 500, F);
   const at = fo.at ?? -1, w = hl ? fo.w : null;
@@ -3664,6 +3686,8 @@ function capCmd(cmd, a = {}){
       prefs.set("capPSize", Math.max(12, Math.min(40, (prefs.get("capPSize") || 19) + (cmd === "bigger" ? 2 : -2)))); capSend(); return;
     }
     if (cmd === "lost") { capLost(); return; }
+    if (cmd === "who") { prefs.set("whoOn", !whoOn()); capSend(); if (S.sheet === "type") renderSheet(); if (whoOn()) toast("Who's talking is on. The name shows while a book is read to you.", null, 4000); return; }
+    if (cmd === "whoname") { prefs.set("whoName", prefs.get("whoName") === "full" ? "first" : "full"); capSend(); if (S.sheet === "type") renderSheet(); return; }
     if (cmd === "slow") { capSlow(); return; }
     if (cmd.startsWith("font-")) { prefs.set("capFont", cmd.slice(5)); capSend(); if (S.sheet === "type") renderSheet(); return; }
     if (cmd === "lock" && TAURI && capMode() === "focus") {
@@ -3691,6 +3715,7 @@ const capMenuItems = () => {
     ...(p.mode === "focus" ? [["plate-up", "Stronger backing"], ["plate-down", "Lighter backing"], ["hlword", (p.hlWord ? "✓ " : "") + "Mark the word being read"], ["catchup", (p.catchup ? "✓ " : "") + "Keep the last sentence"], ["shownext", (p.shownext ? "✓ " : "") + "Show what's next"], ["bold", (p.bold ? "✓ " : "") + "Bold text"], ["lost", "Lost my place"], ["slow", (p.slow ? "✓ " : "") + "Slow down for this sentence"], ...Object.entries(CAP_FONTS).map(([k, [l]]) => ["font-" + k, (capFont() === k ? "✓ " : "") + l + " font"])] : []),
     ...(p.mode === "page" ? [...Object.entries(CAP_SIZES).map(([k, [, , l]]) => ["size-" + k, (prefs.get("capPSz") || "tablet") === k ? "✓ " + l + " size" : l + " size"]), ["gray", (p.gray ? "✓ " : "") + "Gray until it's read"], ["pclear", (p.pclear ? "✓ " : "") + "No background"]] : []),
     ["bigger", "Bigger text"], ["smaller", "Smaller text"], p.mode !== "line" ? null : ["style", p.style === "clear" ? "Show a background" : "Just the text"],
+    ["who", (whoOn() ? "✓ " : "") + "Show who's talking"], ...(whoOn() ? [["whoname", prefs.get("whoName") === "full" ? "Show first names" : "Show full names"]] : []),
     ["lock", (p.locked ? "✓ " : "") + "Lock in place (taps go through)"], ["autohide", (p.autohide ? "✓ " : "") + "Hide when paused"], ["info", (p.showInfo ? "✓ " : "") + "Show chapter and time left"],
     ["close", "Close pop-out"]].filter(Boolean);
 };
@@ -3728,7 +3753,7 @@ function renderFloatCap(p){
       f._pp = PKPage.mount(f, { onCmd: (c, a) => capCmd(c, a) });
     } else {
       f.setAttribute("role", "status"); f.setAttribute("aria-live", "polite");
-      f.innerHTML = `<div class="fc-text"></div><div class="fc-info"></div><span class="fc-grip" aria-hidden="true"></span>`;
+      f.innerHTML = `<div class="fc-who" hidden></div><div class="fc-text"></div><div class="fc-info"></div><span class="fc-grip" aria-hidden="true"></span>`;
     }
     document.body.append(f);
     // drag anywhere on the panel; drag the corner to resize
@@ -3774,6 +3799,7 @@ function renderFloatCap(p){
   if (pageMode) { f._pp.update(p); return; }
   if (focusMode) { f._pf.update(p); return; }
   const inf = f.querySelector(".fc-info"); inf.textContent = p.info || ""; inf.hidden = !p.info;
+  const fw = f.querySelector(".fc-who"); if (fw) { fw.hidden = !p.who; fw.className = "fc-who" + (p.who && p.who.think ? " think" : ""); fw.textContent = p.who ? p.who.label + (p.who.think ? " · thinking" : "") : ""; }
   const box = f.querySelector(".fc-text");
   if (!p.text) box.innerHTML = `<span class="fc-hint">${esc(p.hint || "")}</span>`;
   else if (p.word) { const [s, n] = p.word; box.innerHTML = esc(p.text.slice(0, s)) + `<mark>${esc(p.text.slice(s, s + n))}</mark>` + esc(p.text.slice(s + n)); }
@@ -4070,6 +4096,138 @@ function namesSoFar(c, upto){
   const list = [...found.values()].filter(e => e.n >= 3).sort((a, b) => b.n - a.n).slice(0, 80);
   namesSoFar.cache = { key, list };
   return list;
+}
+
+
+/* ---------- who's talking: the name of whoever is speaking (or thinking) at the spot being read ----------
+   Worked out from the text itself, on this device: the names the book uses (the same list as People),
+   the quote marks, and tags like “said Paul”, “Darrow asked”, “Paul turned to her. ‘…’” or “he thought”.
+   A guess, but a good one for most novels. */
+const WHO_TITLES = new Set("Duke Duchess King Queen Prince Princess Lady Lord Baron Baroness Count Countess Captain Doctor Professor Reverend Mother Father Sister Brother Uncle Aunt General Colonel Major Sergeant Master Mistress Sir Dame Emperor Empress Saint Imperator Praetor Legate Dominus".split(" "));
+const WHO_SAY = "said|says|say|asked|asks|replied|replies|answered|whispered|whispers|shouted|yelled|called|cried|murmured|muttered|mutters|snapped|growled|added|continued|began|insisted|demanded|repeated|agreed|admitted|explained|warned|laughed|sighed|hissed|breathed|interrupted|protested|declared|announced|offered|suggested|pressed|spoke|barked|roared|croaked|stammered|managed|told|tells|grunted|chuckled|snarled|rasped|drawled|purred|grumbled|retorted|countered|corrected|mused|ventured|urged|begged|pleaded|screamed|bellowed|sneered";
+const WHO_THINK = "thought|thinks|wondered|wonders|realized|realised|reminded himself|reminded herself|told himself|told herself|asked himself|asked herself|mused";
+const whoOn = () => prefs.get("whoOn") === true;
+const WHO_NOT = new Set("Nobody Someone Somebody Everyone Everybody Anyone Something Nothing Everything None Both Neither Either Another Others".split(" "));
+function whoNames(c){
+  if (c._who) return c._who;
+  const saved = namesSoFar.cache;
+  const list = namesSoFar(c, pageTexts(c).length);
+  namesSoFar.cache = saved;
+  const names = list.map(e => e.name).filter(n => n.length > 1 && !NAME_STOP.has(n));
+  // each part of a full name is a name too ("Gurney Halleck" → "Halleck"), but not titles like "Duke"
+  for (const e of list) for (const part of e.name.split(/[ -]/)) if (part.length > 2 && !WHO_TITLES.has(part) && !NAME_STOP.has(part) && !names.includes(part)) names.push(part);
+  const esc2 = n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[’']/g, "[’']");
+  const alt = names.slice().sort((a, b) => b.length - a.length).map(esc2).join("|");
+  const full = {};
+  // a name's fullest form: the most used longer name that contains it ("Paul" → "Paul Atreides")
+  for (const n of names) {
+    const best = list.filter(e => e.name !== n && e.name.split(/[ -]/).includes(n) && e.name.split(/[ -]/).length > n.split(/[ -]/).length).sort((a, b) => b.n - a.n)[0];
+    full[n] = best ? best.name : n;
+  }
+  c._who = { alt, full, re: alt ? new RegExp("(?<![\\p{L}’'])(" + alt + ")(?![\\p{L}])", "gu") : null, pages: {} };
+  return c._who;
+}
+// The page's paragraphs, each with where its quotes are and who's speaking in them.
+function whoPage(c, page){
+  const W = whoNames(c); if (W.pages[page]) return W.pages[page];
+  const blocks = (c.pages[page - 1] || []).map(([t, x]) => [t === "h" ? 1 : 0, t === "h" ? [x] : splitS(x)]);
+  const paras = []; let o = 0;
+  const nameRe = alt => new RegExp(alt, "u");
+  // a tag names the speaker even the first time they appear: any capitalized name next to "said", "asked"…
+  const NM = (W.alt ? W.alt + "|" : "") + "\\p{Lu}[\\p{Ll}’']+(?:[ -]\\p{Lu}[\\p{Ll}’']+)?";
+  const sayAfter = new RegExp("(?<![\\p{L}])(" + NM + ")(?![\\p{L}])\\s+(?:\\p{Ll}+ly\\s+)?(" + WHO_SAY + "|" + WHO_THINK + ")\\b", "gu");
+  const sayBefore = new RegExp("\\b(" + WHO_SAY + "|" + WHO_THINK + ")\\s+(?:\\p{Ll}+ly\\s+)?(" + NM + ")(?![\\p{L}])", "gu");
+  const realName = n => !!n && !n.split(/[ -]/).every(w => NAME_STOP.has(w) || WHO_NOT.has(w));
+  for (const [h, ss] of blocks) {
+    const P = ss.join(""), len = P.length, start = o; o += len;
+    if (h) { paras.push({ start, len, h: 1, ss, ranges: [] }); continue; }
+    // where the quotes are (curly or straight double quotes)
+    const ranges = []; let q = -1;
+    for (let i = 0; i < len; i++) {
+      const ch = P[i];
+      if (ch === "“" || ch === "«" || (ch === '"' && q < 0)) { if (q < 0) q = i; }
+      else if ((ch === "”" || ch === "»" || ch === '"') && q >= 0) { ranges.push([q, i + 1]); q = -1; }
+    }
+    if (q >= 0) ranges.push([q, len]);   // speech that runs on into the next paragraph
+    let out = P; for (const [a, b] of ranges) out = out.slice(0, a) + " ".repeat(b - a) + out.slice(b);
+    let speaker = null, think = false;
+    if (ranges.length) {
+      const firstTag = (re, gi) => { re.lastIndex = 0; let mm; while ((mm = re.exec(out))) if (realName(mm[gi])) return mm; return null; };
+      let m = firstTag(sayAfter, 1), m2 = firstTag(sayBefore, 2);
+      if (m && (!m2 || m.index <= m2.index)) { speaker = m[1]; think = new RegExp("^(" + WHO_THINK + ")").test(m[2]); }
+      else if (m2) { speaker = m2[2]; think = new RegExp("^(" + WHO_THINK + ")").test(m2[1]); }
+      else if (W.re) { W.re.lastIndex = 0; const f = W.re.exec(out); if (f) speaker = f[1]; }   // "Paul turned to her. “…”"
+      if (!speaker) {   // "Halleck entered the room. “…”": a name opening the paragraph, even a new one
+        const g = /^\s*(\p{Lu}[\p{Ll}’']+(?:[ -]\p{Lu}[\p{Ll}’']+)?)\s+\p{Ll}/u.exec(out);
+        if (g && realName(g[1])) speaker = g[1].split(/[ -]/).filter(w => !NAME_STOP.has(w)).join(" ");   // "The Duke" → "Duke"
+      }
+      if (!speaker) {
+        // back-and-forth with no tags: the person who spoke two lines ago
+        const d = paras.filter(x => !x.h && x.ranges.length);
+        const a = d[d.length - 1], b = d[d.length - 2];
+        if (a && b && b.speaker && a.speaker && a.speaker !== b.speaker) speaker = b.speaker;
+      }
+    }
+    paras.push({ start, len, ss, ranges, out, speaker, think });
+  }
+  W.pages[page] = paras;
+  return paras;
+}
+function whoAt(c, page, pos){
+  if (!c || c.kind !== "text" || pos < 0) return null;
+  const W = whoNames(c); if (!W.re) return null;
+  const paras = whoPage(c, page);
+  const p = paras.find(x => pos >= x.start && pos < x.start + x.len) || null;
+  if (!p || p.h) return null;
+  const at = pos - p.start;
+  // a line of dialogue: the speaker stays up for the whole paragraph, "Jessica said" and all, so it doesn't flicker
+  if (p.ranges.length && p.speaker) return { name: p.speaker, think: p.think };
+  // not inside quotes: is this sentence someone's thought? ("This is the moment, Paul thought.")
+  let s0 = 0; let sent = "";
+  for (const s of p.ss) { if (at < s0 + s.length) { sent = s; break; } s0 += s.length; }
+  if (!sent) return null;
+  const t1 = new RegExp("(?<![\\p{L}])(" + W.alt + ")(?![\\p{L}])\\s+(" + WHO_THINK + ")\\b", "u").exec(sent);
+  if (t1) return { name: t1[1], think: true };
+  const t2 = new RegExp("\\b(" + WHO_THINK + ")\\s+(" + W.alt + ")(?![\\p{L}])", "u").exec(sent);
+  if (t2) return { name: t2[2], think: true };
+  if (new RegExp("\\b(he|she)\\s+(" + WHO_THINK + ")\\b", "iu").test(sent)) {
+    // "he thought": the person this paragraph is about, or the last person named before it on the page
+    W.re.lastIndex = 0; let f = W.re.exec(p.out || "");
+    if (!f) { for (let i = paras.indexOf(p) - 1; i >= 0 && !f; i--) { const x = paras[i]; if (x.h) continue; const ms = [...(x.out || "").matchAll(W.re)]; if (ms.length) f = ms[ms.length - 1]; } }
+    if (f) return { name: f[1], think: true };
+  }
+  return null;
+}
+// What to show: "PAUL" or "PAUL ATREIDES", and whether it's a thought.
+function whoNow(){
+  if (!whoOn() || S.view !== "reader" || !S.cur) return null;
+  const c = S.content[S.cur]; if (!c || c.kind !== "text") return null;
+  const pg = capPage(); if (!pg) return null;
+  let pos = pg.pos;
+  if (pos < 0 && capNow.text && capNow.book === S.cur && capNow.page === S.page) {
+    // read aloud without word timing: the start of the sentence being read
+    let o = 0; outer: for (const [, ss] of pg.blocks) for (const q of ss) { if (q.trim() === capNow.text) { pos = o + 1; break outer; } o += q.length; }
+  }
+  if (pos < 0) return null;
+  if (pos >= pg.total) pos = pg.total - 1;
+  let w; try { w = whoAt(c, S.page, pos); } catch (e) { return null; }
+  if (!w) return null;
+  const W = whoNames(c);
+  let name = w.name;
+  if (prefs.get("whoName") === "full") name = W.full[name] || name;
+  else { const parts = name.split(" "); if (parts.length > 1) name = WHO_TITLES.has(parts[0]) ? parts.slice(1).join(" ") : parts[0]; }
+  return { label: name.toUpperCase(), think: !!w.think };
+}
+// A small tag at the top of the page while a book is read to you.
+function whoChip(){
+  const r = $(".reader"); if (!r) return;
+  let el = $("#whoChip");
+  const w = (S.reading || (auBook && !au.paused && auBook.id === S.cur)) ? whoNow() : null;
+  if (!w) { if (el) el.hidden = true; return; }
+  if (!el) { el = document.createElement("div"); el.id = "whoChip"; el.className = "whochip"; r.appendChild(el); }
+  el.hidden = false;
+  el.className = "whochip" + (w.think ? " think" : "");
+  el.innerHTML = w.think ? `<i>${esc(w.label)}</i> <span>thinking</span>` : esc(w.label);
 }
 
 /* ---------- collections (and a book's number in its series) ---------- */
