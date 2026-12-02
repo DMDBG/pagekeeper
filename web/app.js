@@ -9,45 +9,71 @@ const MAX_FILE = 50 * 1024 * 1024;          // Supabase free plan's per-file lim
 const CHARS_PER_PAGE = 1500;                // fixed page length: same page numbers on every device
 const CFG = window.PK_CONFIG || {};
 const BUILD = window.PK_BUILD || { version: "dev", sha: "", date: "" };
-const WHATS_NEW = { id: "live-1", items: [
-  "<b>Follow-along that keeps itself exact on iPhone:</b> as a book plays, Pagekeeper listens a little ahead in the audiobook file (not the microphone) with the iPhone's own speech recognition, finds those words in the book and locks the text to the narrator. No lining up, and no PC needed. The first time, iOS asks to allow Speech Recognition.",
-  "<b>Double-tap a word to play from it:</b> double-tap any word on the page (double-click on the PC) and the audiobook starts from that word. On iPhone it then listens to make sure it starts on the exact word.",
-  "<b>Follow-along after swapping audiobooks:</b> the timing from Sync automatically and your line-ups now belong to the audio files they were made for. A different audiobook won't use them (so the text no longer races ahead), and they come back if you add the same files again, even split into different parts.",
-  "<b>Who's talking:</b> turn it on under <b>Aa → Who's talking</b>. While a book is read to you, the name of whoever is speaking shows up, like <b>PAUL</b>, or <b><i>PAUL</i> · thinking</b> for a thought, in the pop-outs, the floating window and at the top of the page. Pick first names or full names.",
-  "<b>More for reading over games:</b> in Focus, tap <b>↺ Lost my place</b> to go back a couple of sentences, or <b>Slow down</b> to hear this sentence and the next a little slower. Pick a font made for quick reading (Extra clear, Rounded, Book). On the PC, clicks now go straight through Focus to your game, and new keys work in any app: Ctrl+Alt+H show or hide, Ctrl+Alt+B lost my place, Ctrl+Alt+S slow down, Ctrl+Alt+L lock or unlock.",
-  "<b>Focus pop-out, for reading over a game:</b> under <b>Aa → Pop-out shows</b>, pick <b>Focus</b>. One big sentence with a bright marker on the word being read, so your eyes find it the moment you look back. The last sentence stays above for a few seconds (tap it to hear it again), the next one waits below, and you set how strong the see-through backing is. Works in the PC pop-out, in Pagekeeper, and in the iPhone floating window.",
-  "<b>New audiobook player on iPhone:</b> the book is now played by the app itself, like a video app. It keeps going during calls, in the background and on the lock screen.",
-  "<b>Keeps playing during calls:</b> like a video app, the book keeps going while you're on a Discord, FaceTime or phone call, and picks itself back up if something else stops it. Pausing it yourself, or taking your headphones out, still pauses it.",
-  "<b>No more stops between parts:</b> about 10 minutes before a part ends, the next part downloads by itself (if it's in your account and not on this device yet), so the book keeps playing straight through.",
-  "<b>Float the text over other apps:</b> on your iPhone, tap the pop-out button at the top of a book, or swipe up on the small player at the bottom. The page floats in a little window over your other apps, gray until it's read, then in color. Play and pause the book from the lock screen or Control Center. In the full player it's <b>Float text over other apps</b>.",
-  "<b>Pop out the whole page:</b> under <b>Aa → Pop-out shows</b>, pick <b>The whole page</b> and a size (Phone, Tablet, Book page or Wide). Words are gray until they're read, then come into color. Double-click a word (double-tap on iPhone) to move the audiobook or read-aloud to it. Its top bar has play, skip, page turns and text size.",
-  "<b>Choose the AI for recaps</b> in Settings → AI recaps: Claude, or free options (Google Gemini, Groq, OpenRouter, Mistral), or Ollama running on your PC with no key at all.",
-  "<b>Highlights, notes and bookmarks:</b> select text to highlight it, add a note or look a word up. The bookmark button marks a page. Everything is under <b>Contents → Notes</b>, syncs to your other devices, and can be copied or saved as a file.",
-  "<b>Search, People and Recap</b> are under Contents too. Search plays the audiobook from a result; People lists the names so far, never past your page; Recap (with your Anthropic API key) tells you what's happened in the series up to your page.",
-  "<b>Listening:</b> a sleep timer (15, 30 or 60 minutes, or the end of the chapter, with a fade-out), smart rewind after a pause, and a chapter list once the audiobook is synced.",
-  "<b>Collections:</b> group books from their … menu (and number them in a series); filter the shelf by collection.",
-  "<b>Reading time:</b> each book shows how long you have spent with it (reading, listening, or both), on the shelf and in its … menu. Time on your phone and PC adds up.",
-  "<b>Updates:</b> new versions come from GitHub. The Windows app updates itself (Settings → About). On iPhone, Pagekeeper tells you when there is a new version, and AltStore or SideStore can install it for you.",
-  "<b>The welcome guide can be removed</b> from its … menu, and brought back from Settings.",
-  "<b>Follow-along locks on within a minute</b> on the PC, starting right where you are, even when the book has an intro the audiobook skips. Then every sentence start is double-checked by listening, so the highlight changes right as each sentence is read.",
-  "<b>Exact follow-along on the PC:</b> open a book with its audiobook and Pagekeeper listens to the whole thing once (about 20 minutes for a long book), then lights up each sentence right as it's read. No Line up needed, and it syncs to your iPhone.",
-  "<b>M4B audiobooks split too:</b> big M4B and M4A files are now cut into smaller parts without changing the sound, so they can go to your iPhone. Sending over Wi-Fi does this for you.",
-  "<b>Send audiobooks to your iPhone over Wi-Fi:</b> in the PC player, tap <b>Send to iPhone over Wi-Fi</b>, then on the iPhone tap <b>Get from PC</b>. No account storage and no size limit.",
-  "<b>Split big audiobook files:</b> MP3s over 50 MB are cut into smaller parts (same sound, nothing re-encoded), so they copy to your account and your phone. For parts you already added, tap <b>Split big parts</b> in the player.",
-  "<b>Pop-out extras:</b> lock it in place so clicks go through, hide it while paused, and show the chapter and time left. Right-click the pop-out, or find them under Aa.",
-  "<b>Pop-out text menu:</b> right-click the pop-out (press and hold on iPhone) to close it, change the text size, switch the background, or play and pause.",
-  "<b>Automatic sync is much faster:</b> a long audiobook now takes minutes instead of hours, and the player shows about how long is left.",
-  "<b>Exact follow-along (Windows app):</b> in the full player, tap <b>Sync automatically</b>. Your PC listens to the audiobook once and matches it to the text, then the iPhone follows along exactly too.",
-  "<b>Pop-out text</b> now shows one sentence at a time and moves along with the audiobook.",
-  "<b>Dark mode</b> is now on everywhere. Change it in Settings under Look.",
-  "<b>Audiobooks follow along:</b> as your own audiobook plays, the pages turn and the sentence is highlighted. If it drifts, tap <b>Line up</b> in the player, then the sentence you're hearing.",
-  "<b>Play/pause key:</b> pick any key in Settings. On Windows it can work even while you're in another app.",
-  "<b>Player for every book:</b> tap the headphones in any book. Without an audiobook it reads aloud: pause, skip a sentence, drag to any sentence, and change speed, volume and voice.",
-  "<b>Audiobooks:</b> the same player with a scrubber, skip back and ahead, speed from 0.5× to 3×, and volume. Switch between Audiobook and Read aloud at the top.",
-  "<b>Pop-out text:</b> tap the window button at the top of a book. \"Just text\" floats the words on your screen with no box; use Invert to swap the colors. Settings are under <b>Aa</b>.",
-  "<b>Follow along:</b> Read aloud can highlight the sentence or the exact word. Choose under <b>Aa</b>.",
-  "<b>Discover:</b> search Project Gutenberg and LibriVox, or add your own repos, without leaving the app."
-] };
+/* Each update's notes, newest first. Opening the app shows only the newest; Settings → About →
+   All updates shows the lot. (Add a new update at the top.) */
+const UPDATES = [
+  { v: "1.0.51", items: [
+    "<b>Just this update's news:</b> opening the app now shows only what's new in this update. To see every update so far, go to <b>Settings → About → All updates</b>.",
+    "<b>Follow-along that keeps itself exact on iPhone:</b> as a book plays, Pagekeeper listens a little ahead in the audiobook file (not the microphone) with the iPhone's own speech recognition, finds those words in the book and locks the text to the narrator. No lining up, and no PC needed. The first time, iOS asks to allow Speech Recognition.",
+    "<b>Double-tap a word to play from it:</b> double-tap any word on the page (double-click on the PC) and the audiobook starts from that word. On iPhone it then listens to make sure it starts on the exact word.",
+  ] },
+  { v: "1.0.49", items: [
+    "<b>Follow-along after swapping audiobooks:</b> the timing from Sync automatically and your line-ups now belong to the audio files they were made for. A different audiobook won't use them (so the text no longer races ahead), and they come back if you add the same files again, even split into different parts.",
+  ] },
+  { v: "1.0.48", items: [
+    "<b>Who's talking:</b> turn it on under <b>Aa → Who's talking</b>. While a book is read to you, the name of whoever is speaking shows up, like <b>PAUL</b>, or <b><i>PAUL</i> · thinking</b> for a thought, in the pop-outs, the floating window and at the top of the page. Pick first names or full names.",
+  ] },
+  { v: "1.0.47", items: [
+    "<b>More for reading over games:</b> in Focus, tap <b>↺ Lost my place</b> to go back a couple of sentences, or <b>Slow down</b> to hear this sentence and the next a little slower. Pick a font made for quick reading (Extra clear, Rounded, Book). On the PC, clicks now go straight through Focus to your game, and new keys work in any app: Ctrl+Alt+H show or hide, Ctrl+Alt+B lost my place, Ctrl+Alt+S slow down, Ctrl+Alt+L lock or unlock.",
+  ] },
+  { v: "1.0.46", items: [
+    "<b>Focus pop-out, for reading over a game:</b> under <b>Aa → Pop-out shows</b>, pick <b>Focus</b>. One big sentence with a bright marker on the word being read, so your eyes find it the moment you look back. The last sentence stays above for a few seconds (tap it to hear it again), the next one waits below, and you set how strong the see-through backing is. Works in the PC pop-out, in Pagekeeper, and in the iPhone floating window.",
+  ] },
+  { v: "1.0.45", items: [
+    "<b>New audiobook player on iPhone:</b> the book is now played by the app itself, like a video app. It keeps going during calls, in the background and on the lock screen.",
+  ] },
+  { v: "1.0.39", items: [
+    "<b>Keeps playing during calls:</b> like a video app, the book keeps going while you're on a Discord, FaceTime or phone call, and picks itself back up if something else stops it. Pausing it yourself, or taking your headphones out, still pauses it.",
+  ] },
+  { v: "1.0.36", items: [
+    "<b>No more stops between parts:</b> about 10 minutes before a part ends, the next part downloads by itself (if it's in your account and not on this device yet), so the book keeps playing straight through.",
+  ] },
+  { v: "1.0.35", items: [
+    "<b>Float the text over other apps:</b> on your iPhone, tap the pop-out button at the top of a book, or swipe up on the small player at the bottom. The page floats in a little window over your other apps, gray until it's read, then in color. Play and pause the book from the lock screen or Control Center. In the full player it's <b>Float text over other apps</b>.",
+  ] },
+  { v: "1.0.32", items: [
+    "<b>Pop out the whole page:</b> under <b>Aa → Pop-out shows</b>, pick <b>The whole page</b> and a size (Phone, Tablet, Book page or Wide). Words are gray until they're read, then come into color. Double-click a word (double-tap on iPhone) to move the audiobook or read-aloud to it. Its top bar has play, skip, page turns and text size.",
+  ] },
+  { v: "Earlier", items: [
+    "<b>Choose the AI for recaps</b> in Settings → AI recaps: Claude, or free options (Google Gemini, Groq, OpenRouter, Mistral), or Ollama running on your PC with no key at all.",
+    "<b>Highlights, notes and bookmarks:</b> select text to highlight it, add a note or look a word up. The bookmark button marks a page. Everything is under <b>Contents → Notes</b>, syncs to your other devices, and can be copied or saved as a file.",
+    "<b>Search, People and Recap</b> are under Contents too. Search plays the audiobook from a result; People lists the names so far, never past your page; Recap (with your Anthropic API key) tells you what's happened in the series up to your page.",
+    "<b>Listening:</b> a sleep timer (15, 30 or 60 minutes, or the end of the chapter, with a fade-out), smart rewind after a pause, and a chapter list once the audiobook is synced.",
+    "<b>Collections:</b> group books from their … menu (and number them in a series); filter the shelf by collection.",
+    "<b>Reading time:</b> each book shows how long you have spent with it (reading, listening, or both), on the shelf and in its … menu. Time on your phone and PC adds up.",
+    "<b>Updates:</b> new versions come from GitHub. The Windows app updates itself (Settings → About). On iPhone, Pagekeeper tells you when there is a new version, and AltStore or SideStore can install it for you.",
+    "<b>The welcome guide can be removed</b> from its … menu, and brought back from Settings.",
+    "<b>Follow-along locks on within a minute</b> on the PC, starting right where you are, even when the book has an intro the audiobook skips. Then every sentence start is double-checked by listening, so the highlight changes right as each sentence is read.",
+    "<b>Exact follow-along on the PC:</b> open a book with its audiobook and Pagekeeper listens to the whole thing once (about 20 minutes for a long book), then lights up each sentence right as it's read. No Line up needed, and it syncs to your iPhone.",
+    "<b>M4B audiobooks split too:</b> big M4B and M4A files are now cut into smaller parts without changing the sound, so they can go to your iPhone. Sending over Wi-Fi does this for you.",
+    "<b>Send audiobooks to your iPhone over Wi-Fi:</b> in the PC player, tap <b>Send to iPhone over Wi-Fi</b>, then on the iPhone tap <b>Get from PC</b>. No account storage and no size limit.",
+    "<b>Split big audiobook files:</b> MP3s over 50 MB are cut into smaller parts (same sound, nothing re-encoded), so they copy to your account and your phone. For parts you already added, tap <b>Split big parts</b> in the player.",
+    "<b>Pop-out extras:</b> lock it in place so clicks go through, hide it while paused, and show the chapter and time left. Right-click the pop-out, or find them under Aa.",
+    "<b>Pop-out text menu:</b> right-click the pop-out (press and hold on iPhone) to close it, change the text size, switch the background, or play and pause.",
+    "<b>Automatic sync is much faster:</b> a long audiobook now takes minutes instead of hours, and the player shows about how long is left.",
+    "<b>Exact follow-along (Windows app):</b> in the full player, tap <b>Sync automatically</b>. Your PC listens to the audiobook once and matches it to the text, then the iPhone follows along exactly too.",
+    "<b>Pop-out text</b> now shows one sentence at a time and moves along with the audiobook.",
+    "<b>Dark mode</b> is now on everywhere. Change it in Settings under Look.",
+    "<b>Audiobooks follow along:</b> as your own audiobook plays, the pages turn and the sentence is highlighted. If it drifts, tap <b>Line up</b> in the player, then the sentence you're hearing.",
+    "<b>Play/pause key:</b> pick any key in Settings. On Windows it can work even while you're in another app.",
+    "<b>Player for every book:</b> tap the headphones in any book. Without an audiobook it reads aloud: pause, skip a sentence, drag to any sentence, and change speed, volume and voice.",
+    "<b>Audiobooks:</b> the same player with a scrubber, skip back and ahead, speed from 0.5× to 3×, and volume. Switch between Audiobook and Read aloud at the top.",
+    "<b>Pop-out text:</b> tap the window button at the top of a book. \"Just text\" floats the words on your screen with no box; use Invert to swap the colors. Settings are under <b>Aa</b>.",
+    "<b>Follow along:</b> Read aloud can highlight the sentence or the exact word. Choose under <b>Aa</b>.",
+    "<b>Discover:</b> search Project Gutenberg and LibriVox, or add your own repos, without leaving the app.",
+  ] },
+];
+const WHATS_NEW = { id: UPDATES[0].v + "|" + UPDATES[0].items.length, items: UPDATES[0].items };
 const ICON = {
   back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   next:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
@@ -438,6 +464,15 @@ function ago(ms){
 function pct(b){ return b.pages ? Math.min(100, Math.round(((b.page || 1) - 1) / Math.max(1, b.pages - 1) * 100)) : 0; }
 const fmtSize = n => !n ? "" : n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
 let toastTimer;
+// Every update so far, newest first.
+function showAllUpdates(){
+  const m = document.createElement("div"); m.className = "modal-back";
+  m.innerHTML = `<div class="modal updates" role="dialog" aria-modal="true" aria-label="All updates"><h3>All updates</h3>
+    ${UPDATES.map(u => `<h4>${u.v === "Earlier" ? "Earlier updates" : "Version " + esc(u.v)}${u.v === BUILD.version ? " (this one)" : ""}</h4><ul>${u.items.map(x => `<li>${x}</li>`).join("")}</ul>`).join("")}
+    <div class="row"><button class="btn primary" data-x>Close</button></div></div>`;
+  document.body.append(m);
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-x]")) m.remove(); });
+}
 function toast(msg, action, ms = 4500){
   document.querySelectorAll(".toast").forEach(t => t.remove());
   const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status");
@@ -675,7 +710,7 @@ function render(){
     </header>
     ${!Cloud.signedIn() && S.view === "library" ? `<div class="banner"><span>Sign in to keep your iPhone and PC on the same page. Until then, everything stays on this device.</span><button class="btn" id="goSet">Set up sync</button></div>` : ""}
     ${S.busy ? `<div class="banner"><span>${S.busy}</span></div>` : ""}
-    ${S.view === "library" && prefs.get("seenNew") !== WHATS_NEW.id ? `<div class="banner whatsnew"><div><b>New in Pagekeeper ${esc(BUILD.version)}</b><ul>${WHATS_NEW.items.map(x => `<li>${x}</li>`).join("")}</ul></div><button class="btn" id="gotNew">Got it</button></div>` : ""}
+    ${S.view === "library" && prefs.get("seenNew") !== WHATS_NEW.id ? `<div class="banner whatsnew"><div><b>New in Pagekeeper ${esc(BUILD.version)}</b><ul>${WHATS_NEW.items.map(x => `<li>${x}</li>`).join("")}</ul><button class="linkbtn" id="allNew">See all updates</button></div><button class="btn" id="gotNew">Got it</button></div>` : ""}
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="library" aria-selected="${S.view === "library"}">Library</button>
       <button role="tab" data-tab="find" aria-selected="${S.view === "find"}">Discover</button>
@@ -686,6 +721,7 @@ function render(){
   $("#syncBtn").onclick = () => { S.view = "settings"; render(); };
   const gs = $("#goSet"); if (gs) gs.onclick = () => { S.view = "settings"; render(); };
   const gn = $("#gotNew"); if (gn) gn.onclick = () => { prefs.set("seenNew", WHATS_NEW.id); render(); };
+  const an = $("#allNew"); if (an) an.onclick = showAllUpdates;
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { S.view = b.dataset.tab; render(); });
   if (S.view === "find") renderFind($("#body")); else if (S.view === "settings") renderSettings($("#body")); else renderLibraryBody();
 }
@@ -839,7 +875,7 @@ function renderSettings(el){
     <div class="panel">
       <h3>About</h3>
       <p class="note" style="margin:0">Pagekeeper ${esc(BUILD.version)}${BUILD.sha ? ` · build ${esc(BUILD.sha)}` : ""}${BUILD.date ? ` · ${esc(BUILD.date)}` : ""} · ${TAURI ? "Windows app" : IOS ? "iPhone app" : "web version"}</p>
-      <div class="row-btns"><button class="btn" id="showNew">What's new</button><button class="btn" id="copyLog">Copy playback log</button>${(TAURI || IOS) ? `<button class="btn" id="checkUpd">Check for updates</button>` : ""}${Object.values(S.books).some(b => b.builtin && !b.deleted) ? "" : `<button class="btn" id="guideBack">Show the welcome guide again</button>`}</div>
+      <div class="row-btns"><button class="btn" id="showNew">What's new</button><button class="btn" id="allUpd">All updates</button><button class="btn" id="copyLog">Copy playback log</button>${(TAURI || IOS) ? `<button class="btn" id="checkUpd">Check for updates</button>` : ""}${Object.values(S.books).some(b => b.builtin && !b.deleted) ? "" : `<button class="btn" id="guideBack">Show the welcome guide again</button>`}</div>
       ${updateNote()}
     </div>`;
   el.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => { prefs.set("theme", b.dataset.themePick); applyTheme(); renderSettings(el); });
@@ -881,6 +917,7 @@ function renderSettings(el){
   $("#devName").onchange = e => { const v = e.target.value.trim(); if (v) prefs.set("device", v); };
   $("#setCap").onclick = () => { setCaption(!prefs.get("capOn")); renderSettings(el); };
   $("#showNew").onclick = () => { prefs.set("seenNew", undefined); S.view = "library"; render(); };
+  $("#allUpd").onclick = showAllUpdates;
   $("#copyLog").onclick = async () => {
     const txt = "Pagekeeper " + BUILD.version + " playback log" + String.fromCharCode(10) + PKLOG.slice(-250).join(String.fromCharCode(10));
     try { await navigator.clipboard.writeText(txt); toast("Playback log copied. Paste it into your message to Claude."); }
