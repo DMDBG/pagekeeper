@@ -9,7 +9,9 @@ const MAX_FILE = 50 * 1024 * 1024;          // Supabase free plan's per-file lim
 const CHARS_PER_PAGE = 1500;                // fixed page length: same page numbers on every device
 const CFG = window.PK_CONFIG || {};
 const BUILD = window.PK_BUILD || { version: "dev", sha: "", date: "" };
-const WHATS_NEW = { id: "sync-fix-1", items: [
+const WHATS_NEW = { id: "live-1", items: [
+  "<b>Follow-along that keeps itself exact on iPhone:</b> as a book plays, Pagekeeper listens a little ahead in the audiobook file (not the microphone) with the iPhone's own speech recognition, finds those words in the book and locks the text to the narrator. No lining up, and no PC needed. The first time, iOS asks to allow Speech Recognition.",
+  "<b>Double-tap a word to play from it:</b> double-tap any word on the page (double-click on the PC) and the audiobook starts from that word. On iPhone it then listens to make sure it starts on the exact word.",
   "<b>Follow-along after swapping audiobooks:</b> the timing from Sync automatically and your line-ups now belong to the audio files they were made for. A different audiobook won't use them (so the text no longer races ahead), and they come back if you add the same files again, even split into different parts.",
   "<b>Who's talking:</b> turn it on under <b>Aa → Who's talking</b>. While a book is read to you, the name of whoever is speaking shows up, like <b>PAUL</b>, or <b><i>PAUL</i> · thinking</b> for a thought, in the pop-outs, the floating window and at the top of the page. Pick first names or full names.",
   "<b>More for reading over games:</b> in Focus, tap <b>↺ Lost my place</b> to go back a couple of sentences, or <b>Slow down</b> to hear this sentence and the next a little slower. Pick a font made for quick reading (Extra clear, Rounded, Book). On the PC, clicks now go straight through Focus to your game, and new keys work in any app: Ctrl+Alt+H show or hide, Ctrl+Alt+B lost my place, Ctrl+Alt+S slow down, Ctrl+Alt+L lock or unlock.",
@@ -1289,9 +1291,18 @@ function renderReader(){
   main.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
   main.addEventListener("touchend", e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goto(S.page + (dx < 0 ? 1 : -1)); });
+  main.addEventListener("dblclick", e => { if (S.syncPick || e.target.closest("button,a,input")) return; e.preventDefault(); clearTimeout(S.turnT); playFromPoint(e.clientX, e.clientY); });
   main.addEventListener("click", e => {
     if (S.syncPick && !e.target.closest("button,a,input")) { followPick(e); return; }
     if (e.target.closest("button,a,input")) return;
+    const touchy = IOS || matchMedia("(pointer: coarse)").matches;
+    if (e.detail > 1 && !touchy) { clearTimeout(S.turnT); return; }   // the second click of a double-click (mouse)
+    // a second tap on the same spot right away: play from that word
+    if (e.pointerType !== "mouse" && touchy) {
+      const now = Date.now();
+      if (lastTap && now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 34) { lastTap = null; clearTimeout(S.turnT); playFromPoint(e.clientX, e.clientY); return; }
+      lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
     if (window.getSelection && String(window.getSelection())) return;
     // tapped a highlight: show it, with its note
     const cp = document.caretPositionFromPoint ? document.caretPositionFromPoint(e.clientX, e.clientY) : null;
@@ -1300,7 +1311,12 @@ function renderReader(){
     const hit = node && domToPos(node, off); const mk = hit != null && markAt(hit);
     if (mk) { markPopup(mk); return; }
     const r = main.getBoundingClientRect(); const x = e.clientX - r.left;
-    if (x > r.width * .8) goto(S.page + 1); else if (x < r.width * .2) goto(S.page - 1);
+    const d = x > r.width * .8 ? 1 : x < r.width * .2 ? -1 : 0;
+    if (d) {
+      // tapped a word near the edge: wait a moment, it may be the first tap of a double-tap (play from here)
+      clearTimeout(S.turnT);
+      if (e.target.closest(".page [data-s]")) S.turnT = setTimeout(() => goto(S.page + d), 400); else goto(S.page + d);
+    }
   });
   updateDock();
 }
@@ -2653,12 +2669,28 @@ function audioClock(b){
 // pts: [audio seconds, place in the text 0–1], sorted. Between points the place moves evenly.
 // With automatic sync ("ext"), before the first point and after the last it keeps the narrator's pace
 // (for a minute at most) instead of stretching to the ends of the book: the audiobook may be only part of it.
+// The timing points follow-along uses, as [audio seconds in the whole book, place in the text 0–1]:
+// the exact timing from Sync automatically when it fits these files; otherwise what live sync has
+// heard on this iPhone; otherwise your line-ups (or an even estimate).
+function followPoints(b, c, sb, off){
+  const g = (ti, t) => (off[ti] ?? off[off.length - 1]) + t;
+  const manual = manualPts(b).map(([ti, t, f]) => [g(ti, t), f]);
+  const auto = syncPoints(sb || b, textIndex(c), b).map(([ti, t, f]) => [g(ti, t), f])
+    .filter(([a, f]) => manual.every(([ma, mf]) => Math.abs(a - ma) > 30 && (a < ma ? f <= mf : f >= mf)));
+  if (auto.length) return { ext: auto.length > 1, P: auto.concat(manual).sort((x, y) => x[0] - y[0]) };
+  const T = textIndex(c).total;
+  const live = livePts(b).map(([ti, t, p]) => [g(ti, t), p / T]);
+  if (live.length >= 2) return { ext: "live", P: live.sort((x, y) => x[0] - y[0]) };   // what it heard beats old line-ups
+  if (live.length === 1) return { ext: false, P: live.concat(manual.filter(([a]) => Math.abs(a - live[0][0]) > 60)).sort((x, y) => x[0] - y[0]) };
+  return { ext: false, P: manual.sort((x, y) => x[0] - y[0]) };
+}
 function mapFrac(pts, at, totalA, ext){
   let P = pts;
   if (ext && P.length >= 2) {
     const [a0, f0] = P[0], [a1, f1] = P[P.length - 1], rate = (f1 - f0) / Math.max(1, a1 - a0);
-    if (at <= a0) return Math.max(0, f0 - Math.min(60, a0 - at) * rate);
-    if (at >= a1) return Math.min(1, f1 + Math.min(60, at - a1) * rate);
+    const cap = ext === "live" ? Infinity : 60;
+    if (at <= a0) return Math.max(0, f0 - Math.min(cap, a0 - at) * rate);
+    if (at >= a1) return Math.min(1, f1 + Math.min(cap, at - a1) * rate);
   } else P = [[0, 0], ...P.filter(p => p[0] > 0 && p[0] < totalA), [totalA, 1]];
   let lo = 1, hi = P.length - 1;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (P[mid][0] < at) lo = mid + 1; else hi = mid; }
@@ -2680,14 +2712,11 @@ async function followTick(force){
   const at = off[auBook.track] + (au.currentTime || 0);
   // While the full sync runs, use what's been matched so far (it's exact where it has heard).
   const sb = AS.interim && AS.interim.id === S.cur && !(b.sync && b.sync.v === 2 && !needsSync(b, c)) ? { sync: AS.interim.sync } : b;
-  const key = S.cur + "|" + ((sb.sync && sb.sync.d && sb.sync.d.length) || 0) + "|" + ((sb.sync && sb.sync.at) || 0) + "|" + off.join(",") + "|" + JSON.stringify(manualPts(b)) + "|" + audioSig(b);
+  const live = livePts(b);
+  const key = S.cur + "|" + ((sb.sync && sb.sync.d && sb.sync.d.length) || 0) + "|" + ((sb.sync && sb.sync.at) || 0) + "|" + off.join(",") + "|" + JSON.stringify(manualPts(b)) + "|" + audioSig(b) + "|" + live.length + ":" + (live.length ? live[live.length - 1].join(",") : "");
   if (fPts.key !== key) {
-    const g = (ti, t) => (off[ti] ?? off[off.length - 1]) + t;
-    const manual = manualPts(b).map(([ti, t, f]) => [g(ti, t), f]);
-    // Timing from automatic sync, with your own line-ups taking over near where you made them.
-    const auto = syncPoints(sb, textIndex(c), b).map(([ti, t, f]) => [g(ti, t), f])
-      .filter(([a, f]) => manual.every(([ma, mf]) => Math.abs(a - ma) > 30 && (a < ma ? f <= mf : f >= mf)));
-    fPts.key = key; fPts.ext = auto.length > 1; fPts.P = (auto.length ? auto.concat(manual) : manual).sort((x, y) => x[0] - y[0]);
+    const P = followPoints(b, c, sb, off);
+    fPts.key = key; fPts.ext = P.ext; fPts.P = P.P;
   }
   const frac = mapFrac(fPts.P, at, totalA, fPts.ext);
   const ix = textIndex(c);
@@ -3324,11 +3353,9 @@ async function capTurn(d){
 function audioAtPos(b, c, pos){
   const ix = textIndex(c), f = pos / ix.total;
   const { off, total } = audioClock(b); if (!total) return null;
-  const g = (ti, t) => (off[ti] ?? off[off.length - 1]) + t;
-  const manual = manualPts(b).map(([ti, t, fr]) => [g(ti, t), fr]);
-  const auto = syncPoints(b, ix).map(([ti, t, fr]) => [g(ti, t), fr]).filter(([a, fr]) => manual.every(([ma, mf]) => Math.abs(a - ma) > 30 && (a < ma ? fr <= mf : fr >= mf)));
-  let P = (auto.length ? auto.concat(manual) : manual).sort((x, y) => x[0] - y[0]);
-  if (auto.length < 2) P = [[0, 0], ...P.filter(p => p[0] > 0 && p[0] < total), [total, 1]];
+  const FP = followPoints(b, c, b, off);
+  let P = FP.P;
+  if (!FP.ext) P = [[0, 0], ...P.filter(p => p[0] > 0 && p[0] < total), [total, 1]];
   const A = P[0], Z = P[P.length - 1], rate = (Z[0] - A[0]) / Math.max(1e-9, Z[1] - A[1]);
   let at;
   if (f <= A[1]) at = A[0] - (A[1] - f) * rate;
@@ -3346,10 +3373,13 @@ async function capSeek(a){
   if (b?.audio?.tracks?.length && playerMode() !== "tts") {
     const at = audioAtPos(b, c, pos); if (!at) return;
     S.followHold = false; updateFollowPill();
-    if (await loadTrack(at.ti, at.t)) {
+    const same = auBook && auBook.id === S.cur && auBook.track === at.ti && au.src;
+    if (same) { au.currentTime = at.t; saveAudioPos(true); }
+    if (same || await loadTrack(at.ti, at.t)) {
       capNow.abook = S.cur; capNow.apage = S.page; capNow.apos = off;
       au.play().catch(() => {}); S.dock = true; updateDock(); followTick(true); capSend();
       if (!followOn()) toast("Turn on Follow in the player so the page colors in as it plays.");
+      liveRefine(b, c, at.ti, pos, at.t);   // listen there and move to the exact moment that word is spoken
     }
     return;
   }
@@ -3357,6 +3387,162 @@ async function capSeek(a){
   let n = 0, i = -1;
   for (const sp of pageSpans()) { const t = sp.textContent; if (t.trim()) i++; if (n + t.length > off) break; n += t.length; }
   ttsJumpTo(Math.max(0, i));
+}
+
+/* ---------- live sync (iPhone): keep the text exactly in step with the narrator ----------
+   When this book has no exact timing for these audio files (from Sync automatically on the PC), the iPhone
+   listens to about 20 seconds of the audiobook file just ahead of where it's playing (the file, not the
+   microphone, using Apple's speech recognizer on the phone), finds those words in the book, and pins that
+   spot in the text to that moment in the audio. It keeps doing this as the book plays, so follow-along stays
+   exact without any lining up. What it finds is saved with the book, for every device. */
+const LS = { busy: false, last: 0, auth: null, failAt: 0, fails: 0 };
+const liveOk = () => NATIVE_AU && prefs.get("liveSync") !== false;
+function livePts(b){ const l = b && b.lsync; return l && l.pts && l.sig === audioSig(b) ? l.pts : []; }   // [part, seconds, place in text]
+function liveWanted(b, c){
+  if (!liveOk() || !b || !c || c.kind !== "text") return false;
+  return !(b.sync && b.sync.v === 2 && b.sync.d && syncFits(b.sync, b) && b.sync.total === textIndex(c).total);
+}
+function liveWords(c){ return c._bw || (c._bw = bookWords(c)); }
+// Find heard words in the book near where we think we are; widen the search if that fails.
+function liveAlign(b, c, ti, heard, near){
+  const B = liveWords(c), N = B.w.length; if (!N) return null;
+  const rw = [], rt = [];
+  for (const h of heard) for (const piece of String(h.w).split(/\s+/)) { const k = normW(piece); if (k) { rw.push(k); rt.push(+h.t); } }
+  if (rw.length < 4) return null;
+  // where in the book's words we expect to be
+  let lo = 0, hi = N - 1; const want = Math.max(0, near);
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (B.o[mid] < want) lo = mid + 1; else hi = mid; }
+  const center = lo;
+  const pieces = [1500, 8000, 40000, N];
+  for (const R of pieces) {
+    const a = Math.max(0, center - R), z = Math.min(N - 3, center + R);
+    const whole = a === 0 && z === N - 3;
+    let map = whole ? c._tri : null;
+    if (!map) {
+      map = new Map();
+      for (let j = a; j <= z; j++) { const k = B.w[j] + " " + B.w[j + 1] + " " + B.w[j + 2]; const l = map.get(k); if (l) { if (l.length < 8) l.push(j); } else map.set(k, [j]); }
+      if (whole) c._tri = map;   // the whole book's index, built once
+    }
+    const votes = new Map(), hits = [];
+    for (let i = 0; i + 2 < rw.length; i++) {
+      const l = map.get(rw[i] + " " + rw[i + 1] + " " + rw[i + 2]); if (!l) continue;
+      for (const j of l) { hits.push([i, j]); votes.set(j - i, (votes.get(j - i) || 0) + 1); }
+    }
+    let best = null, bn = 0, second = 0;
+    for (const [d, n] of votes) {
+      // nearby offsets (a misheard or extra word) count toward the same match
+      let sum = 0; for (let e = -3; e <= 3; e++) sum += votes.get(d + e) || 0;
+      if (sum > bn) { second = bn; bn = sum; best = d; } else if (sum > second && Math.abs(d - best) > 6) second = sum;
+    }
+    if (best == null || bn < 3 || bn < second + 2) continue;
+    // the matching words, in order through both
+    const good = hits.filter(([i, j]) => Math.abs(j - i - best) <= 3).sort((x, y) => x[0] - y[0]);
+    const raw = []; for (const h of good) if (!raw.length || (h[0] > raw[raw.length - 1][0] && h[1] > raw[raw.length - 1][1])) raw.push(h);
+    // a match counts only when a neighbour agrees on the same line-up (a lone coincidence is dropped)
+    const dg = h => h[1] - h[0];
+    const chain = raw.filter((h, k) => (k > 0 && dg(raw[k - 1]) === dg(h)) || (k + 1 < raw.length && dg(raw[k + 1]) === dg(h)));
+    if (chain.length < 2) continue;
+    // word-by-word pairs inside each matched run of three
+    const pairs = []; for (const [i, j] of chain) for (let k = 0; k < 3; k++) if (rw[i + k] === B.w[j + k] && (!pairs.length || (i + k > pairs[pairs.length - 1][0] && j + k > pairs[pairs.length - 1][1]))) pairs.push([i + k, j + k]);
+    return { pairs, rt, B };
+  }
+  return null;
+}
+// Add what was heard: drop old points it disagrees with, keep the list in order.
+function liveAdd(id, b, ti, found){
+  const pick = found.pairs;
+  const step = Math.max(1, Math.floor(pick.length / 4));
+  const add = []; for (let k = 0; k < pick.length; k += step) add.push(pick[k]); if (add[add.length - 1] !== pick[pick.length - 1]) add.push(pick[pick.length - 1]);
+  const off = audioClock(b).off, abs = (x, t) => (off[x] ?? 0) + t;
+  let pts = livePts(b).slice();
+  for (const [i, j] of add) {
+    const t = Math.max(0, found.rt[i] - 0.12), pos = found.B.o[j], A = abs(ti, t);
+    pts = pts.filter(([x, tt, p]) => { const a2 = abs(x, tt); return Math.abs(a2 - A) > 1.5 && (a2 < A ? p < pos : p > pos); });
+    pts.push([ti, Math.round(t * 100) / 100, pos]);
+  }
+  pts.sort((x, y) => abs(x[0], x[1]) - abs(y[0], y[1]));
+  if (pts.length > 8000) pts = pts.slice(-8000);
+  save(id, { lsync: { sig: audioSig(b), pts } });
+}
+async function liveListen(id, ti, start, len){
+  const b = S.books[id], c = S.content[id];
+  if (!b || !c || !auBook || auBook.id !== id || auBook.track !== ti || !au.src) return null;
+  LS.busy = true; LS.last = Date.now();
+  try {
+    if (LS.auth !== "ok") {
+      LS.auth = await Native.call({ op: "sr", act: "auth" });
+      if (LS.auth !== "ok") { plog("live sync: speech recognition not allowed (" + LS.auth + ")"); if (!LS.told) { LS.told = 1; toast("To keep the text exactly in step, allow Speech Recognition for Pagekeeper in the iPhone's Settings.", null, 9000); } return null; }
+    }
+    const heard = await Native.call({ op: "sr", act: "listen", key: au.src, start: Math.max(0, start), dur: len, lang: (b.lang || navigator.language || "en-US") });
+    if (!heard || !heard.length) { plog("live sync: heard nothing at " + start.toFixed(0) + "s"); return null; }
+    // where follow-along thinks this stretch is, to search near it first
+    const { off, total } = audioClock(b), FP = followPoints(b, c, b, off);
+    const near = mapFrac(FP.P, off[ti] + start, total, FP.ext) * textIndex(c).total;
+    const found = liveAlign(b, c, ti, heard, near);
+    if (!found || !found.pairs.length) { LS.fails++; LS.failAt = Date.now(); plog("live sync: couldn't place " + heard.length + " words at " + start.toFixed(0) + "s"); return { heard, found: null }; }
+    LS.fails = 0;
+    liveAdd(id, S.books[id], ti, found);
+    plog("live sync: matched " + found.pairs.length + " words at " + start.toFixed(0) + "s");
+    followTick(true);
+    return { heard, found };
+  } catch (e) {
+    LS.failAt = Date.now(); plog("live sync: " + ((e && e.message) || e));
+    return null;
+  } finally { LS.busy = false; }
+}
+// While playing: keep matched points around where it is and a minute ahead.
+async function liveTick(){
+  if (LS.busy || !auBook || au.paused || Date.now() - LS.last < 2500 || Date.now() - LS.failAt < 20000) return;
+  const id = auBook.id, b = S.books[id], c = S.content[id];
+  if (!liveWanted(b, c)) return;
+  const ti = auBook.track, t = au.currentTime || 0, dur = au.duration;
+  if (!isFinite(dur) || dur < 5) return;
+  const mine = livePts(b).filter(p => p[0] === ti), has = (a, z) => mine.some(p => p[1] >= a && p[1] <= z);
+  let start = null;
+  if (!has(t - 20, t + 25)) start = Math.max(0, t - 1);
+  else if (!has(t + 25, t + 80)) start = t + 30;
+  if (start == null || start > dur - 4) return;
+  await liveListen(id, ti, start, Math.min(20, dur - start));
+}
+au.addEventListener("timeupdate", () => { liveTick(); });
+au.addEventListener("playing", () => setTimeout(liveTick, 300));
+// After jumping to a word: listen there, find that word, and move to the exact moment it's spoken.
+async function liveRefine(b, c, ti, pos, t0){
+  const id = S.cur;
+  if (!liveOk() || !b || !c) return;
+  for (let k = 0; k < 20 && LS.busy; k++) await sleep(250);
+  const r = await liveListen(id, ti, Math.max(0, t0 - 6), 16);
+  if (!r || !r.found) return;
+  const { pairs, rt, B } = r.found;
+  // the heard word closest to the tapped one, then step to it by the narrator's pace
+  let best = null; for (const [i, j] of pairs) if (!best || Math.abs(B.o[j] - pos) < Math.abs(B.o[best[1]] - pos)) best = [i, j];
+  if (!best) return;
+  let T = rt[best[0]];
+  const wj = (() => { let lo = 0, hi = B.o.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B.o[m] <= pos) lo = m; else hi = m - 1; } return lo; })();
+  if (wj !== best[1] && pairs.length > 1) { const [i0, j0] = pairs[0], [i1, j1] = pairs[pairs.length - 1]; const per = (rt[i1] - rt[i0]) / Math.max(1, j1 - j0); T += (wj - best[1]) * per; }
+  T = Math.max(0, T - 0.12);
+  if (!auBook || auBook.id !== id || auBook.track !== ti) return;
+  if (Math.abs(T - t0) > 0.6) { plog("double-tap: moved " + (T - t0).toFixed(1) + "s to the exact word"); au.currentTime = T; saveAudioPos(true); followTick(true); }
+}
+// Double-tap (double-click on the PC) a word on the page: play the audiobook from that word.
+let lastTap = null, lastPlayAt = 0;
+function playFromPoint(x, y){
+  if (Date.now() - lastPlayAt < 450) return; lastPlayAt = Date.now();
+  const c = S.content[S.cur], b = S.books[S.cur];
+  if (!c || c.kind !== "text") return;
+  const cp = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+  const cr = !cp && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+  const node = cp ? cp.offsetNode : cr && cr.startContainer, off = cp ? cp.offset : cr && cr.startOffset;
+  let pos = node != null ? domToPos(node, off) : null; if (pos == null) return;
+  // the start of the word that was tapped
+  const B = liveWords(c); let lo = 0, hi = B.o.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B.o[m] <= pos) lo = m; else hi = m - 1; }
+  if (B.o.length) pos = B.o[lo];
+  const start = textIndex(c).starts[S.page - 1];
+  if (pos < start) return;
+  if (!b?.audio?.tracks?.length && playerMode() !== "tts") { toast("Add this book's audiobook to play it from here.", null, 3500); return; }
+  try { window.getSelection().removeAllRanges(); } catch {}
+  plog("double-tap: play from " + pos);
+  capSeek({ off: pos - start, key: S.cur + "|" + S.page });
 }
 // "Chapter 12 · 3 h 10 min left" under the pop-out text.
 function chapterAt(c, page){

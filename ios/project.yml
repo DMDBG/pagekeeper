@@ -24,6 +24,8 @@ targets:
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         # Wi-Fi transfer: lets Pagekeeper fetch audiobooks from Pagekeeper on your PC, on your home network.
+        # Live sync: matches what the narrator says to the book's text (the audiobook file, not the microphone).
+        NSSpeechRecognitionUsageDescription: Pagekeeper listens to your audiobook files on this iPhone to keep the text exactly in step with the narrator.
         NSLocalNetworkUsageDescription: Pagekeeper gets audiobooks from Pagekeeper on your PC over your home Wi-Fi.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

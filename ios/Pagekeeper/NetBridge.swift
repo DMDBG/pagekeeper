@@ -12,6 +12,7 @@ final class NetBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     // MARK: the audiobook player (see NativeAudio)
     private let audio = NativeAudio()
+    private let listener = Listener()   // live sync: hears a stretch of the audiobook file
     private func setUpNativeAudio() {
         audio.post = { [weak self] ev, extra in
             var m = extra; m["ev"] = ev
@@ -270,6 +271,20 @@ final class NetBridge: NSObject, WKScriptMessageHandlerWithReply {
             case "volume": audio.setVolume((body["v"] as? NSNumber)?.floatValue ?? 1); replyHandler(true, nil)
             case "meta": audio.setMeta(body); replyHandler(true, nil)
             default: replyHandler(true, nil)   // "check": the native player is here
+            }
+
+        case "sr":
+            switch body["act"] as? String ?? "" {
+            case "auth": listener.authorize { replyHandler($0, nil) }
+            case "listen":
+                let key = body["key"] as? String ?? ""
+                let url = NativeAudio.file(key)
+                guard !key.isEmpty, FileManager.default.fileExists(atPath: url.path) else { replyHandler(nil, "no such part"); return }
+                listener.listen(url: url, start: (body["start"] as? NSNumber)?.doubleValue ?? 0, dur: (body["dur"] as? NSNumber)?.doubleValue ?? 20,
+                                locale: body["lang"] as? String ?? "en-US") { words, err in
+                    if let w = words { replyHandler(w, nil) } else { replyHandler(nil, err ?? "didn't hear anything") }
+                }
+            default: replyHandler(Listener.status(), nil)
             }
 
         case "pip":

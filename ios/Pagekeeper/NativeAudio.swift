@@ -34,7 +34,7 @@ final class NativeAudio: NSObject {
         return d
     }()
 
-    private static func file(_ key: String) -> URL {
+    static func file(_ key: String) -> URL {
         let safe = String(key.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." ? $0 : "_" })
         return dir.appendingPathComponent(safe)
     }
