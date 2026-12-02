@@ -9,7 +9,8 @@ const MAX_FILE = 50 * 1024 * 1024;          // Supabase free plan's per-file lim
 const CHARS_PER_PAGE = 1500;                // fixed page length: same page numbers on every device
 const CFG = window.PK_CONFIG || {};
 const BUILD = window.PK_BUILD || { version: "dev", sha: "", date: "" };
-const WHATS_NEW = { id: "who-1", items: [
+const WHATS_NEW = { id: "sync-fix-1", items: [
+  "<b>Follow-along after swapping audiobooks:</b> the timing from Sync automatically and your line-ups now belong to the audio files they were made for. A different audiobook won't use them (so the text no longer races ahead), and they come back if you add the same files again, even split into different parts.",
   "<b>Who's talking:</b> turn it on under <b>Aa → Who's talking</b>. While a book is read to you, the name of whoever is speaking shows up, like <b>PAUL</b>, or <b><i>PAUL</i> · thinking</b> for a thought, in the pop-outs, the floating window and at the top of the page. Pick first names or full names.",
   "<b>More for reading over games:</b> in Focus, tap <b>↺ Lost my place</b> to go back a couple of sentences, or <b>Slow down</b> to hear this sentence and the next a little slower. Pick a font made for quick reading (Extra clear, Rounded, Book). On the PC, clicks now go straight through Focus to your game, and new keys work in any app: Ctrl+Alt+H show or hide, Ctrl+Alt+B lost my place, Ctrl+Alt+S slow down, Ctrl+Alt+L lock or unlock.",
   "<b>Focus pop-out, for reading over a game:</b> under <b>Aa → Pop-out shows</b>, pick <b>Focus</b>. One big sentence with a bright marker on the word being read, so your eyes find it the moment you look back. The last sentence stays above for a few seconds (tap it to hear it again), the next one waits below, and you set how strong the see-through backing is. Works in the PC pop-out, in Pagekeeper, and in the iPhone floating window.",
@@ -1795,8 +1796,8 @@ async function splitBigParts(id, quiet){
   const re = (ti, sec) => { const m = map[ti] || map[map.length - 1]; const e = m.find(x => sec < x[2]) || m[m.length - 1]; return [e[0], Math.max(0, sec - e[1])]; };
   const [nt, ns] = re(b.audio.track || 0, b.audio.time || 0);
   const patch = { audio: { tracks, track: nt, time: Math.round(ns) } };
-  if (b.follow && b.follow.pts) patch.follow = { ...b.follow, pts: b.follow.pts.map(([ti, t, f]) => { const [a, x] = re(ti, t); return [a, Math.round(x * 10) / 10, f]; }) };
-  if (b.sync && b.sync.d) patch.sync = { ...b.sync, parts: tracks.length, d: encodeSync(decodeSync(b.sync).map(([ti, ms, o]) => { const [a, x] = re(ti, ms / 1000); return [a, x * 1000, o]; }), b.sync.u || 100) };
+  if (b.follow && b.follow.pts) patch.follow = { ...b.follow, sig: null, pts: b.follow.pts.map(([ti, t, f]) => { const [a, x] = re(ti, t); return [a, Math.round(x * 10) / 10, f]; }) };
+  if (b.sync && b.sync.d) patch.sync = { ...b.sync, sig: null, offs: null, parts: tracks.length, d: encodeSync(decodeSync(b.sync).map(([ti, ms, o]) => { const [a, x] = re(ti, ms / 1000); return [a, x * 1000, o]; }), b.sync.u || 100) };
   save(id, patch, { now: true });
   for (const k of drop) { idb.del(k); delete S.haveLocal[k]; }
   if (auBook && auBook.id === id) auBook = null;
@@ -2545,7 +2546,11 @@ function updateDock(){
       au.pause(); au.removeAttribute("src"); auBook = null;
       const id = S.cur; S.uploads = S.uploads.filter(u => !(u.id === id && u.kind === "track"));
       for (const x of tracks) { idb.del(x.key); if (x.asset && Cloud.signedIn()) Files.del(x.asset).catch(() => {}); }
-      save(id, { audio: { tracks: [], track: 0, time: 0, url: "" } }, { now: true }); S.showTracks = false; updateDock();
+      // the timing and line-ups stay with the files they were made for (they come back if those files do)
+      const bk = S.books[id], stamp = {};
+      if (bk.sync && bk.sync.d && !bk.sync.sig) stamp.sync = { ...bk.sync, sig: audioSig(bk), offs: audioClock(bk).off.map(x => Math.round(x * 10) / 10) };
+      if (bk.follow && bk.follow.pts && bk.follow.pts.length && !bk.follow.sig) stamp.follow = { ...bk.follow, sig: audioSig(bk) };
+      save(id, { ...stamp, audio: { tracks: [], track: 0, time: 0, url: "" } }, { now: true }); S.showTracks = false; updateDock();
     });
     updateTimes();
   }
@@ -2626,6 +2631,21 @@ function textIndex(c){
   for (const blocks of c.pages) { starts.push(n); for (const [t, x] of blocks) n += t === "h" ? x.length : splitS(x).reduce((a, q) => a + q.length, 0); }
   return (c._fi = { starts, total: n || 1 });
 }
+/* Follow-along's timing (from Sync automatically) and your line-ups belong to one set of audio files.
+   These say which: so a swapped-in audiobook never uses another recording's timing, and the same
+   recording split into different parts still lines up (by where each part starts in the whole book). */
+const audioSig = b => (b?.audio?.tracks || []).map(t => t.size || t.name).join("|");
+function syncFits(s, b){
+  if (!s) return false;
+  const tr = b?.audio?.tracks || [];
+  if (s.sig) {
+    if (s.sig === audioSig(b)) return "same";
+    if (s.offs && s.offs.length >= 2) { const was = s.offs[s.offs.length - 1], now = audioClock(b).total; if (Math.abs(was - now) <= Math.max(5, was * 0.003)) return "resplit"; }
+    return false;
+  }
+  return !(s.parts && s.parts !== tr.length) && "same";   // older syncs: at least the number of parts must match
+}
+const manualPts = b => { const f = b && b.follow; if (!f || !f.pts) return []; return f.sig && f.sig !== audioSig(b) ? [] : f.pts; };
 function audioClock(b){
   const D = trackDurs(b); const off = [0]; for (const d of D) off.push(off[off.length - 1] + d);
   return { off, total: off[D.length] };
@@ -2660,12 +2680,12 @@ async function followTick(force){
   const at = off[auBook.track] + (au.currentTime || 0);
   // While the full sync runs, use what's been matched so far (it's exact where it has heard).
   const sb = AS.interim && AS.interim.id === S.cur && !(b.sync && b.sync.v === 2 && !needsSync(b, c)) ? { sync: AS.interim.sync } : b;
-  const key = S.cur + "|" + ((sb.sync && sb.sync.d && sb.sync.d.length) || 0) + "|" + ((sb.sync && sb.sync.at) || 0) + "|" + off.join(",") + "|" + JSON.stringify((b.follow && b.follow.pts) || []);
+  const key = S.cur + "|" + ((sb.sync && sb.sync.d && sb.sync.d.length) || 0) + "|" + ((sb.sync && sb.sync.at) || 0) + "|" + off.join(",") + "|" + JSON.stringify(manualPts(b)) + "|" + audioSig(b);
   if (fPts.key !== key) {
     const g = (ti, t) => (off[ti] ?? off[off.length - 1]) + t;
-    const manual = ((b.follow && b.follow.pts) || []).map(([ti, t, f]) => [g(ti, t), f]);
+    const manual = manualPts(b).map(([ti, t, f]) => [g(ti, t), f]);
     // Timing from automatic sync, with your own line-ups taking over near where you made them.
-    const auto = syncPoints(sb, textIndex(c)).map(([ti, t, f]) => [g(ti, t), f])
+    const auto = syncPoints(sb, textIndex(c), b).map(([ti, t, f]) => [g(ti, t), f])
       .filter(([a, f]) => manual.every(([ma, mf]) => Math.abs(a - ma) > 30 && (a < ma ? f <= mf : f >= mf)));
     fPts.key = key; fPts.ext = auto.length > 1; fPts.P = (auto.length ? auto.concat(manual) : manual).sort((x, y) => x[0] - y[0]);
   }
@@ -2712,15 +2732,15 @@ function followPick(e){
   const g = (ti, t) => (off[ti] ?? 0) + t;
   const nt = au.currentTime || 0, na = g(auBook.track, nt);
   // Keep the other line-ups that still agree with this one (earlier audio = earlier text), and drop any within 20 seconds.
-  const kept = ((b.follow && b.follow.pts) || []).filter(([ti, t, f]) => { const a = g(ti, t); return Math.abs(a - na) > 20 && (a < na ? f <= frac : f >= frac); });
+  const kept = manualPts(b).filter(([ti, t, f]) => { const a = g(ti, t); return Math.abs(a - na) > 20 && (a < na ? f <= frac : f >= frac); });
   const pts = [...kept, [auBook.track, Math.round(nt * 10) / 10, Math.round(frac * 1e6) / 1e6]].sort((x, y) => g(x[0], x[1]) - g(y[0], y[1]));
-  save(S.cur, { follow: { pts } });
+  save(S.cur, { follow: { pts, sig: audioSig(b) } });
   S.syncPick = false; S.followHold = false; fLast.el = null; updateFollowPill();
   toast(pts.length > 1 ? `Lined up. ${pts.length} line-ups in this book.` : "Lined up. Do it again later in the book if it drifts.");
   followTick(true);
 }
 function followRow(b){
-  const on = followOn(), n = ((b.follow && b.follow.pts) || []).length;
+  const on = followOn(), n = manualPts(b).length;
   const synced = !!(b.sync && b.sync.d && b.sync.v === 2), mine = !!(AS.run && AS.run.id === S.cur);
   let auto = "";
   if (on && TAURI) auto = mine
@@ -2909,17 +2929,21 @@ function encodeSync(pts, u = 100){
   for (const [ti, ms, o] of pts) { const d = Math.round(ms / u); enc.push([ti - pt, ti !== pt ? d : d - pd, o - po].map(v => v.toString(36)).join(",")); pt = ti; pd = d; po = o; }
   return enc.join(";");
 }
-function syncPoints(b, ix){
+function syncPoints(b, ix, book = b){
   const s = b.sync; if (!s || (s.v !== 1 && s.v !== 2) || !s.d || s.total !== ix.total) return [];
-  if (syncPoints.cache && syncPoints.cache.d === s.d) return syncPoints.cache.pts;
+  const fit = syncFits(s, book); if (!fit) return [];
+  const ck = s.d + "|" + fit + "|" + audioSig(book);
+  if (syncPoints.cache && syncPoints.cache.d === ck) return syncPoints.cache.pts;
   let ti = 0, d = 0, o = 0; const pts = [];
   for (const part of s.d.split(";")) {
     const [a, x, y] = part.split(",").map(v => parseInt(v, 36));
     if (a) { ti += a; d = x; } else d += x;
     o += y; pts.push([ti, d * (s.u || 100) / 1000, o / ix.total]);
   }
-  syncPoints.cache = { d: s.d, pts };
-  return pts;
+  // same recording, split differently: place each point by where it falls in the whole audiobook
+  const out = fit === "resplit" ? pts.map(([ti, t, f]) => [0, (s.offs[ti] ?? 0) + t, f]) : pts;
+  syncPoints.cache = { d: ck, pts: out };
+  return out;
 }
 
 const AS = { run: null, interim: null };
@@ -3036,7 +3060,7 @@ if (TAURI) TAURI.event.listen("pk-sync-progress", e => { if (AS.run && e.payload
 // Does this book need syncing (never synced, synced the old quick way, or the text or parts changed)?
 function needsSync(b, c){
   const s = b.sync, tr = b.audio?.tracks || [];
-  return !s || s.v !== 2 || !s.u || !s.d || (c && s.total !== textIndex(c).total) || (s.parts && s.parts !== tr.length);   // no u: made before every sentence was double-checked
+  return !s || s.v !== 2 || !s.u || !s.d || (c && s.total !== textIndex(c).total) || !syncFits(s, b);   // no u: made before every sentence was double-checked
 }
 // On the PC, a book with its audiobook syncs by itself the first time it's opened. No buttons, no line-ups.
 async function maybeAutoSync(id){
@@ -3106,7 +3130,7 @@ async function autoSync(id, auto){
     await new Promise(r => setTimeout(r, 50));
     const res = await alignInWorker(id, c, tx, gp, fx);
     if (!res.ok) throw new Error(res.msg);
-    save(id, { sync: res.sync }, { now: true });
+    { const bk = S.books[id]; save(id, { sync: { ...res.sync, sig: audioSig(bk), offs: audioClock(bk).off.map(x => Math.round(x * 10) / 10) } }, { now: true }); }
     AS.interim = null; fPts.key = "";
     if (S.cur === id) { fLast.el = null; followTick(true); }
     toast(`Synced. Each sentence now lights up as it's read${res.coverage < 0.8 ? ` (the audiobook covers about ${Math.max(1, Math.round(res.coverage * 100))}% of this book's text; the rest isn't read in it)` : ""}. It syncs to your iPhone too.`, null, 9000);
@@ -3301,7 +3325,7 @@ function audioAtPos(b, c, pos){
   const ix = textIndex(c), f = pos / ix.total;
   const { off, total } = audioClock(b); if (!total) return null;
   const g = (ti, t) => (off[ti] ?? off[off.length - 1]) + t;
-  const manual = ((b.follow && b.follow.pts) || []).map(([ti, t, fr]) => [g(ti, t), fr]);
+  const manual = manualPts(b).map(([ti, t, fr]) => [g(ti, t), fr]);
   const auto = syncPoints(b, ix).map(([ti, t, fr]) => [g(ti, t), fr]).filter(([a, fr]) => manual.every(([ma, mf]) => Math.abs(a - ma) > 30 && (a < ma ? fr <= mf : fr >= mf)));
   let P = (auto.length ? auto.concat(manual) : manual).sort((x, y) => x[0] - y[0]);
   if (auto.length < 2) P = [[0, 0], ...P.filter(p => p[0] > 0 && p[0] < total), [total, 1]];
